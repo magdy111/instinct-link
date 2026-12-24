@@ -25,6 +25,11 @@ jobs:
         run: rustc --version && cargo --version
       - name: Add both Mac targets
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      # A cold build of the GPUI tree is ~10 minutes per architecture; the cache makes the next
+      # run a couple of minutes.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mac-universal
       - name: Build Apple Silicon
         run: cargo build --release --target aarch64-apple-darwin
       - name: Build Intel
@@ -36,7 +41,7 @@ jobs:
       - name: Open the window and photograph it
         run: |
           set -euo pipefail
-          ./target/aarch64-apple-darwin/release/instinct-link --smoke 60000 &
+          ./target/aarch64-apple-darwin/release/instinct-link --smoke 60000 --debug-text &
           sleep 12
           screencapture -x -o window.png
           ls -l window.png
@@ -53,8 +58,10 @@ jobs:
           mkdir -p docs/screenshots
           cp window.png docs/screenshots/window.png
           cp "$HOME/Library/Logs/InstinctLink.log" docs/screenshots/last-run.log || true
+          echo "--- app log ---"
+          cat docs/screenshots/last-run.log || true
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/screenshots/window.png docs/screenshots/last-run.log || git add docs/screenshots/window.png
+          git add -A docs/screenshots
           git commit -m "Screenshot: the window on macOS" || echo "nothing changed"
           git push

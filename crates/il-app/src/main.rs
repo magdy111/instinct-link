@@ -11,6 +11,10 @@ use il_ui::{fonts, LinkView};
 
 /// `--smoke <milliseconds>`: open the window, then close it by itself. Used by the build that
 /// photographs the window on a runner, so nothing is left running after the picture is taken.
+fn flag(name: &str) -> bool {
+    std::env::args().skip(1).any(|argument| argument == name)
+}
+
 fn smoke_millis() -> Option<u64> {
     let mut args = std::env::args().skip(1);
     while let Some(argument) = args.next() {
@@ -62,12 +66,26 @@ fn main() {
         };
 
         let window_family = family.clone();
-        cx.open_window(options, move |_, cx| {
+        let debug_text = flag("--debug-text");
+        let opened = cx.open_window(options, move |_, cx| {
             let family = window_family.clone();
-            cx.new(|cx| LinkView::new(cx, family))
-        })
-            .detach_and_log_err(cx);
+            cx.new(|cx| LinkView::new(cx, family, debug_text))
+        });
         logging::line("window opened");
         cx.activate(true);
+
+        // A window that never draws again may never upload its glyphs. On a runner there is no
+        // mouse to wake it, so the smoke run asks for a few more frames itself.
+        cx.spawn(async move |cx| {
+            if let Ok(handle) = opened.await {
+                for _ in 0..16 {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(700))
+                        .await;
+                    handle.update(cx, |_, window, _| window.refresh()).ok();
+                }
+            }
+        })
+        .detach();
     });
 }

@@ -47,6 +47,8 @@ pub struct LinkView {
     /// The family the machine actually has, resolved once at startup. Asking for a family that
     /// is not there draws no text at all, so the name comes from the system's own list.
     family: Option<String>,
+    /// A diagnostic strip: four ways of drawing a word, so a build can show which one works.
+    debug_text: bool,
     accent: Accent,
     messages: Vec<Message>,
     files: Vec<SharedFile>,
@@ -55,9 +57,10 @@ pub struct LinkView {
 }
 
 impl LinkView {
-    pub fn new(cx: &mut Context<Self>, family: Option<String>) -> LinkView {
+    pub fn new(cx: &mut Context<Self>, family: Option<String>, debug_text: bool) -> LinkView {
         LinkView {
             family,
+            debug_text,
             accent: Accent::default(),
             messages: Vec::new(),
             files: Vec::new(),
@@ -220,7 +223,35 @@ impl LinkView {
             .flex_1()
             .min_w(px(0.0))
             .child(div().flex().flex_col().flex_1().min_h(px(0.0)).child(middle))
+            .when(self.debug_text, |pane| pane.child(self.debug_strip(tokens)))
             .child(self.composer(tokens, cx))
+    }
+
+    /// Four labels drawn four ways: plain, sized, sized and coloured, and sized with the bundled
+    /// family. Only ever shown when the binary is started with `--debug-text`.
+    fn debug_strip(&self, tokens: Tokens) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.0))
+            .px(px(20.0))
+            .py(px(8.0))
+            .bg(to_gpui(Rgba::alpha(0x000000, 0.35)))
+            .child(div().child("plain text"))
+            .child(div().text_size(px(16.0)).child("sized text"))
+            .child(
+                div()
+                    .text_size(px(16.0))
+                    .text_color(to_gpui(tokens.accent.light()))
+                    .child("sized and coloured"),
+            )
+            .child(
+                div()
+                    .text_size(px(16.0))
+                    .text_color(to_gpui(Rgba::rgb(0xFFFFFF)))
+                    .when_some(self.family.clone(), |element, family| element.font_family(family))
+                    .child("family text ١٢٣"),
+            )
     }
 
     fn empty_state(&self, tokens: Tokens) -> impl IntoElement {
