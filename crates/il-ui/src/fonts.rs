@@ -30,20 +30,31 @@ pub fn register(cx: &mut App) -> Result<(), String> {
         .map_err(|error| format!("the built-in fonts could not be loaded: {error}"))
 }
 
-/// The family to draw with, checked against the families this machine actually has. A family that
-/// is missing draws nothing at all, and a window of empty text looks broken rather than unshaped.
-pub fn resolve(names: &[String]) -> String {
-    let fallback = if cfg!(target_os = "macos") { "Geeza Pro" } else { "Segoe UI" };
+/// The family to draw with, checked against the families this machine actually has. A family
+/// name that is not there draws no text at all, so when the bundled face is not in the list we
+/// say so and the window falls back to the system font instead of drawing nothing.
+pub fn resolve(names: &[String]) -> Option<String> {
+    let wanted = FAMILY_AR.to_lowercase();
     if let Some(exact) = names.iter().find(|name| name.eq_ignore_ascii_case(FAMILY_AR)) {
-        return exact.clone();
+        return Some(exact.clone());
     }
-    if let Some(starts) = names
+    if let Some(starts) = names.iter().find(|name| {
+        let lowered = name.to_lowercase().replace([' ', '-', '_'], "");
+        lowered.starts_with(&wanted.replace([' ', '-', '_'], ""))
+    }) {
+        return Some(starts.clone());
+    }
+    None
+}
+
+/// Every family the system lists that looks like the bundled one, for the log. The build prints
+/// these so a missing face is a line in a file rather than a window of invisible words.
+pub fn candidates(names: &[String]) -> Vec<String> {
+    names
         .iter()
-        .find(|name| name.to_lowercase().starts_with(&FAMILY_AR.to_lowercase()))
-    {
-        return starts.clone();
-    }
-    fallback.to_string()
+        .filter(|name| name.to_lowercase().contains("plex"))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]

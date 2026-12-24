@@ -46,7 +46,7 @@ mod icon {
 pub struct LinkView {
     /// The family the machine actually has, resolved once at startup. Asking for a family that
     /// is not there draws no text at all, so the name comes from the system's own list.
-    family: String,
+    family: Option<String>,
     accent: Accent,
     messages: Vec<Message>,
     files: Vec<SharedFile>,
@@ -55,7 +55,7 @@ pub struct LinkView {
 }
 
 impl LinkView {
-    pub fn new(cx: &mut Context<Self>, family: String) -> LinkView {
+    pub fn new(cx: &mut Context<Self>, family: Option<String>) -> LinkView {
         LinkView {
             family,
             accent: Accent::default(),
@@ -147,13 +147,17 @@ impl Render for LinkView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = Tokens::of(self.accent);
 
-        div()
+        let mut root = div()
             .flex()
             .flex_col()
             .size_full()
             .bg(to_gpui(tokens.wall))
-            .font_family(self.family.clone())
-            .text_color(to_gpui(tokens.body))
+            .text_color(to_gpui(tokens.body));
+        // Only ask for the bundled family when the machine really has it.
+        if let Some(family) = self.family.clone() {
+            root = root.font_family(family);
+        }
+        root
             .child(self.titlebar(tokens, cx))
             .child(
                 div()

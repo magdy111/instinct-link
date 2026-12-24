@@ -37,8 +37,14 @@ fn main() {
             logging::line(&error);
         }
         // Ask the machine which families it really has, and draw with one of those.
-        let family = fonts::resolve(&cx.text_system().all_font_names());
-        logging::line(&format!("drawing with the family {family}"));
+        let names = cx.text_system().all_font_names();
+        let family = fonts::resolve(&names);
+        logging::line(&format!(
+            "families: {} in total; plex-like: {:?}",
+            names.len(),
+            fonts::candidates(&names)
+        ));
+        logging::line(&format!("drawing with the family {family:?}"));
 
         let bounds = Bounds::centered(
             None,

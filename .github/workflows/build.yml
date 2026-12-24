@@ -52,8 +52,9 @@ jobs:
           set -euo pipefail
           mkdir -p docs/screenshots
           cp window.png docs/screenshots/window.png
+          cp "$HOME/Library/Logs/InstinctLink.log" docs/screenshots/last-run.log || true
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/screenshots/window.png
+          git add docs/screenshots/window.png docs/screenshots/last-run.log || git add docs/screenshots/window.png
           git commit -m "Screenshot: the window on macOS" || echo "nothing changed"
           git push
