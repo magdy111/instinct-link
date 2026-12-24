@@ -1,0 +1,11 @@
+[package]
+name = "il-ui"
+description = "The Link's window, drawn with GPUI: the title bar, the chat and the files panel."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+gpui = "0.3.0"
+il-core = { path = "../il-core" }

@@ -1,0 +1,19 @@
+# Instinct Link — one workspace, one build: the Mac first, Windows from the same source later.
+[workspace]
+resolver = "2"
+members = [
+    "crates/il-core",
+    "crates/il-ui",
+    "crates/il-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "LicenseRef-Proprietary"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = "symbols"

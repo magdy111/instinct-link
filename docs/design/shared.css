@@ -1,0 +1,92 @@
+/* Design reference for the approved layout (option 1: two panes).
+   Rendered at 1600x900. Kept as the source of truth for colours and metrics. */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1600px;height:900px;overflow:hidden}
+body{
+  font-family:'IBM Plex Sans Arabic',-apple-system,sans-serif;
+  direction:rtl;color:#e9ecf2;background:#07080b;
+  -webkit-font-smoothing:antialiased;
+  position:relative;
+}
+.desktop{position:absolute;inset:0;
+  background:
+    radial-gradient(1500px 980px at 12% 6%, rgba(70,112,214,.46), transparent 72%),
+    radial-gradient(1100px 760px at 92% 96%, rgba(142,80,198,.34), transparent 74%),
+    radial-gradient(1400px 900px at 64% 40%, rgba(38,140,158,.22), transparent 78%),
+    linear-gradient(158deg,#0b0f18 0%,#0c1019 44%,#06070d 100%);
+}
+.desktop:after{content:"";position:absolute;inset:0;
+  background:radial-gradient(1300px 760px at 50% 118%, rgba(0,0,0,.55), transparent 62%);}
+
+.window{
+  position:absolute;left:58px;top:50px;width:1484px;height:800px;border-radius:22px;
+  background:linear-gradient(180deg, rgba(32,36,47,.70), rgba(15,17,23,.82));
+  backdrop-filter:blur(46px) saturate(155%);
+  box-shadow:
+    0 64px 130px rgba(0,0,0,.68),
+    0 16px 44px rgba(0,0,0,.52),
+    0 0 0 1px rgba(255,255,255,.085),
+    inset 0 1px 0 rgba(255,255,255,.17),
+    inset 0 0 0 1px rgba(255,255,255,.02);
+  overflow:hidden;display:flex;
+}
+.window:before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:6;padding:1px;
+  background:linear-gradient(140deg,rgba(200,222,255,.46),rgba(255,255,255,.05) 24%,rgba(180,158,255,.16) 58%,rgba(255,255,255,.32));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+}
+.tl{position:absolute;top:20px;left:22px;display:flex;gap:9px;z-index:8}
+.tl i{width:13px;height:13px;border-radius:50%;display:block;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.35)}
+.tl i:nth-child(1){background:#ff5f57}
+.tl i:nth-child(2){background:#febc2e}
+.tl i:nth-child(3){background:#28c840}
+.titlebar{height:56px;display:flex;align-items:center;gap:12px;padding:0 26px 0 100px;flex:none;
+  border-bottom:1px solid rgba(255,255,255,.055)}
+.wtitle{font-size:14.5px;font-weight:500;color:#d3d9e4;letter-spacing:.1px}
+.wsub{font-size:12.5px;color:#6f7787}
+
+.chat{flex:1;display:flex;flex-direction:column;min-width:0}
+.scroll{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 44px;position:relative}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:16px}
+.orb{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;color:#aec6ff;
+  background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.18),rgba(255,255,255,.03) 62%),
+             radial-gradient(circle at 62% 82%,rgba(154,132,255,.26),transparent 70%);
+  box-shadow:0 0 0 1px rgba(255,255,255,.11), inset 0 1px 0 rgba(255,255,255,.20), 0 22px 48px rgba(0,0,0,.40);}
+.etitle{font-size:22px;font-weight:600;color:#e3e8f2;letter-spacing:.1px}
+.esub{font-size:14px;color:#8a93a3;line-height:1.85;max-width:460px}
+
+.composer{padding:16px 28px 22px;flex:none}
+.field{display:flex;align-items:center;gap:10px;padding:11px 12px 11px 14px;border-radius:18px;
+  background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px rgba(255,255,255,.085), inset 0 1px 0 rgba(255,255,255,.07);}
+.ph{flex:1;font-size:14.5px;color:#737b8b;padding-inline-start:4px}
+.iconbtn{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#9aa3b4;flex:none}
+.send{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#0b1020;flex:none;
+  background:linear-gradient(160deg,#c4d7ff,#93b2ff 55%,#a898ff);
+  box-shadow:0 7px 20px rgba(120,150,255,.38), inset 0 1px 0 rgba(255,255,255,.55)}
+
+.files{width:364px;flex:none;display:flex;flex-direction:column;border-inline-start:1px solid rgba(255,255,255,.075);
+  background:linear-gradient(180deg,rgba(255,255,255,.024),rgba(255,255,255,.006))}
+.phead{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 12px}
+.ptitle{font-size:14px;font-weight:600;color:#dde2ec}
+.count{font-size:11.5px;color:#9aa3b4;background:rgba(255,255,255,.075);border-radius:8px;padding:2px 8px}
+.drop{margin:2px 16px 10px;height:250px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;
+  border:1.5px dashed rgba(255,255,255,.22);
+  background:radial-gradient(120% 90% at 50% 0%,rgba(154,178,255,.13),transparent 72%),rgba(255,255,255,.030);}
+.dropt{font-size:14px;color:#cdd4e1;font-weight:500}
+.drops{font-size:12.5px;color:#7d8695}
+.dglyph{color:#adbbda}
+.frow{display:flex;align-items:center;gap:12px;padding:10px 16px;margin:1px 10px;border-radius:11px}
+.ficon{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none;color:#bfcbE6;
+  background:rgba(255,255,255,.062);box-shadow:inset 0 0 0 1px rgba(255,255,255,.075)}
+.fname{font-size:13.5px;color:#e2e6ee;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmeta{font-size:11.5px;color:#7d8695;margin-top:3px}
+.fdl{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#919bab;flex:none}
+.seclabel{font-size:11.5px;color:#6f7787;padding:14px 24px 8px;letter-spacing:.2px}
+
+.bubble{max-width:440px;padding:12px 16px;border-radius:17px;font-size:14px;line-height:1.85;color:#e0e5ef}
+.bubble.in{background:rgba(255,255,255,.065);box-shadow:inset 0 0 0 1px rgba(255,255,255,.075);border-end-start-radius:7px;align-self:flex-start}
+.bubble.out{background:linear-gradient(170deg,rgba(154,178,255,.26),rgba(142,152,255,.16));box-shadow:inset 0 0 0 1px rgba(172,192,255,.22);border-end-end-radius:7px;align-self:flex-end;color:#f0f4fc}
+.thread{flex:1;display:flex;flex-direction:column;gap:14px;padding:18px 40px 6px;justify-content:flex-start;overflow:hidden}
+.daysep{align-self:center;font-size:11.5px;color:#6f7787;background:rgba(255,255,255,.05);
+  padding:3px 12px;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);margin-bottom:2px}

@@ -1,0 +1,9 @@
+[package]
+name = "il-core"
+description = "The Link's data: layout maths, the theme, the words and the file names. No UI, no OS."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]

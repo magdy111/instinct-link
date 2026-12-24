@@ -1,0 +1,17 @@
+[package]
+name = "il-app"
+description = "The Instinct Link binary: logging, then the window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "instinct-link"
+path = "src/main.rs"
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+il-core = { path = "../il-core" }
+il-ui = { path = "../il-ui" }
