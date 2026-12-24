@@ -16,7 +16,9 @@ jobs:
 
   # One Mac runner does the lot: both architectures, and a photograph of the window it built.
   mac:
-    runs-on: macos-15
+    # The Apple Silicon pool kept dropping this job after fifteen minutes in the queue; the
+    # Intel image starts, and cross-builds the other architecture from here.
+    runs-on: macos-15-intel
     permissions:
       contents: write
     steps:
@@ -41,7 +43,7 @@ jobs:
       - name: Open the window and photograph it
         run: |
           set -euo pipefail
-          ./target/aarch64-apple-darwin/release/instinct-link --smoke 60000 --debug-text &
+          ./target/x86_64-apple-darwin/release/instinct-link --smoke 60000 --debug-text &
           sleep 12
           screencapture -x -o window.png
           ls -l window.png
