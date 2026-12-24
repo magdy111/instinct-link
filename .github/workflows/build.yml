@@ -73,11 +73,15 @@ jobs:
       - name: Open the window and photograph it
         run: |
           set -euo pipefail
-          "dist/Instinct Link.app/Contents/MacOS/instinct-link" --smoke 60000 --debug-text &
+          "dist/Instinct Link.app/Contents/MacOS/instinct-link" --smoke 60000 &
           sleep 14
           screencapture -x -o window.png
           ls -l window.png
           sips -g pixelWidth -g pixelHeight window.png
+          # A 2x crop of the window's words, so a reviewer can read them without squinting.
+          sips -c 240 900 --cropOffset 300 380 window.png --out window-crop.png >/dev/null
+          sips -Z 1800 window-crop.png --out window-crop.png >/dev/null
+          ls -l window-crop.png
           echo "--- app log ---"
           cat "$HOME/Library/Logs/InstinctLink.log" || echo "no log file"
 
@@ -92,6 +96,7 @@ jobs:
           set -euo pipefail
           mkdir -p docs/screenshots
           cp window.png docs/screenshots/window.png
+          cp window-crop.png docs/screenshots/window-crop.png
           cp "$HOME/Library/Logs/InstinctLink.log" docs/screenshots/last-run.log 2>/dev/null \
             || echo "no log file on this runner" > docs/screenshots/last-run.log
           git config user.name "github-actions[bot]"

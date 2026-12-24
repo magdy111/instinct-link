@@ -11,10 +11,6 @@ use il_ui::{fonts, LinkView};
 
 /// `--smoke <milliseconds>`: open the window, then close it by itself. Used by the build that
 /// photographs the window on a runner, so nothing is left running after the picture is taken.
-fn flag(name: &str) -> bool {
-    std::env::args().skip(1).any(|argument| argument == name)
-}
-
 fn smoke_millis() -> Option<u64> {
     let mut args = std::env::args().skip(1);
     while let Some(argument) = args.next() {
@@ -66,10 +62,9 @@ fn main() {
         };
 
         let window_family = family.clone();
-        let debug_text = flag("--debug-text");
         let opened = cx.open_window(options, move |_, cx| {
             let family = window_family.clone();
-            cx.new(|cx| LinkView::new(cx, family, debug_text))
+            cx.new(|cx| LinkView::new(cx, family))
         });
         logging::line("window opened");
         cx.activate(true);
