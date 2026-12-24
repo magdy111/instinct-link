@@ -2,6 +2,7 @@
 
 mod logging;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{prelude::*, px, size, App, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
@@ -19,6 +20,39 @@ fn smoke_millis() -> Option<u64> {
         }
     }
     None
+}
+
+/// `--demo`: fill the window the way a person would, so a photograph of it shows a conversation
+/// that has something in it. Nothing is faked: it is the same two paths typing and dropping use.
+fn demo() -> bool {
+    std::env::args().skip(1).any(|argument| argument == "--demo")
+}
+
+/// Where the conversations live: `INSTINCT_LINK_REPO=owner/name` for anyone running their own
+/// copy, and the owner's own repository otherwise.
+fn repo() -> il_transport::Repo {
+    let named = std::env::var("INSTINCT_LINK_REPO").ok().and_then(|slug| {
+        slug.split_once('/')
+            .map(|(owner, name)| (owner.to_string(), name.to_string()))
+    });
+    match named {
+        Some((owner, name)) => il_transport::Repo::new(owner, name),
+        None => il_transport::Repo::new(il_core::DATA_REPO_OWNER, il_core::DATA_REPO_NAME),
+    }
+}
+
+/// The channel, if this machine already holds a token the person saved themselves.
+fn channel() -> Option<Arc<dyn il_transport::Transport>> {
+    match il_transport::keychain::token() {
+        Ok(token) => {
+            logging::line("a token is saved: the window can reach the repository");
+            Some(Arc::new(il_transport::github::GitHub::new(repo(), token)))
+        }
+        Err(error) => {
+            logging::line(&format!("no channel yet: {error}"));
+            None
+        }
+    }
 }
 
 fn main() {
@@ -62,9 +96,15 @@ fn main() {
         };
 
         let window_family = family.clone();
-        let opened = cx.open_window(options, move |_, cx| {
+        let transport = channel();
+        let show_demo = demo();
+        let opened = cx.open_window(options, move |window, cx| {
             let family = window_family.clone();
-            cx.new(|cx| LinkView::new(cx, family))
+            let view = cx.new(|cx| LinkView::with_transport(cx, family, transport.clone()));
+            if show_demo {
+                view.update(cx, |view, cx| view.demonstrate(window, cx));
+            }
+            view
         });
         logging::line("window opened");
         cx.activate(true);

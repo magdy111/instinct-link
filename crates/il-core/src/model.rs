@@ -1,5 +1,5 @@
-//! What the window keeps while it is open. Milestone one holds it in memory: there is no network
-//! code and no account here yet.
+//! What the window keeps while it is open: the conversation, the files, and how far each of them
+//! has got. Nothing here knows how a message travels, only whether it did.
 
 use crate::format;
 
@@ -9,10 +9,50 @@ pub enum Direction {
     Outgoing,
 }
 
+/// How far a message has got. Until the app has a token of its own, a message is kept and marked,
+/// never quietly treated as sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    /// In the channel.
+    Sent,
+    /// On its way.
+    Waiting,
+    /// Written, kept on this machine, and not in the channel yet.
+    NotSent,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Message {
     pub text: String,
     pub direction: Direction,
+    pub delivery: Delivery,
+}
+
+impl Message {
+    pub fn typed(text: impl Into<String>) -> Message {
+        Message {
+            text: text.into(),
+            direction: Direction::Outgoing,
+            delivery: Delivery::Waiting,
+        }
+    }
+
+    pub fn arrived(text: impl Into<String>) -> Message {
+        Message {
+            text: text.into(),
+            direction: Direction::Incoming,
+            delivery: Delivery::Sent,
+        }
+    }
+
+    /// The small line under a bubble that has not landed yet, if any.
+    pub fn note(&self) -> Option<&'static str> {
+        match self.delivery {
+            Delivery::Sent => None,
+            Delivery::Waiting => Some(crate::strings::Strings::SENDING),
+            Delivery::NotSent => Some(crate::strings::Strings::NOT_SENT),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +97,8 @@ pub struct SharedFile {
     pub name: String,
     pub bytes: u64,
     pub direction: Direction,
+    /// True once the file is in the channel. Until then the row says so.
+    pub uploaded: bool,
 }
 
 impl SharedFile {
@@ -65,6 +107,17 @@ impl SharedFile {
             name: name.into(),
             bytes,
             direction,
+            uploaded: false,
+        }
+    }
+
+    /// The one line under the name: who sent it, how big, and whether it has gone anywhere.
+    pub fn line(&self) -> String {
+        let meta = self.meta();
+        if self.uploaded {
+            meta
+        } else {
+            format!("{} · {}", meta, crate::strings::Strings::NOT_UPLOADED)
         }
     }
 

@@ -2180,6 +2180,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "il-core",
+ "il-transport",
  "il-ui",
 ]
 
@@ -2205,6 +2206,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "il-core",
+ "il-transport",
 ]
 
 [[package]]

@@ -17,3 +17,4 @@ gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit"] }
 il-core = { path = "../il-core" }
 il-ui = { path = "../il-ui" }
+il-transport = { path = "../il-transport" }

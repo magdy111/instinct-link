@@ -9,3 +9,4 @@ license.workspace = true
 [dependencies]
 gpui = "0.3.0"
 il-core = { path = "../il-core" }
+il-transport = { path = "../il-transport" }

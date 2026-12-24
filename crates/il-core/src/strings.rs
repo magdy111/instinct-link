@@ -17,6 +17,16 @@ impl Strings {
     pub const SEND: &'static str = "ابعت";
     pub const ACCENT: &'static str = "غيّر لون الأكسنت";
 
+    // How far a message or a file has got, said plainly, so nothing looks sent that is not.
+    pub const SENDING: &'static str = "بيتبعت…";
+    pub const NOT_SENT: &'static str = "لسه مابعتتش";
+    pub const NOT_UPLOADED: &'static str = "لسه ماترفعش";
+    pub const SIGN_IN_NEEDED: &'static str =
+        "محتاج تسجل دخول على جيت هاب الأول. اللي كتبته محفوظ هنا، ومش هيتبعت غير بعد ما تسجل.";
+    pub const SIGN_IN: &'static str = "سجل دخول";
+    pub const SIGN_IN_PROMPT: &'static str = "الصق التوكن هنا واضغط إنتر";
+    pub const SIGN_IN_SAVED: &'static str = "اتحفظ. هحاول أبعت اللي مكتوب دلوقتي.";
+
     // The network, said in words a person can act on: no status codes, no English.
     pub const TRANSPORT_NO_TOKEN: &'static str = "مفيش توكن محفوظ لسه، فمش قادر أقرأ الريبو.";
     pub const TRANSPORT_OFFLINE: &'static str = "مش قادر أوصل لجيت هاب دلوقتي. هحاول تاني بعد شوية.";
@@ -44,6 +54,13 @@ mod tests {
             Strings::ATTACH,
             Strings::SEND,
             Strings::ACCENT,
+            Strings::SENDING,
+            Strings::NOT_SENT,
+            Strings::NOT_UPLOADED,
+            Strings::SIGN_IN_NEEDED,
+            Strings::SIGN_IN,
+            Strings::SIGN_IN_PROMPT,
+            Strings::SIGN_IN_SAVED,
             Strings::TRANSPORT_NO_TOKEN,
             Strings::TRANSPORT_OFFLINE,
             Strings::TRANSPORT_FORBIDDEN,

@@ -73,7 +73,7 @@ jobs:
       - name: Open the window and photograph it
         run: |
           set -euo pipefail
-          "dist/Instinct Link.app/Contents/MacOS/instinct-link" --smoke 60000 &
+          "dist/Instinct Link.app/Contents/MacOS/instinct-link" --smoke 60000 --demo &
           sleep 14
           screencapture -x -o window.png
           ls -l window.png

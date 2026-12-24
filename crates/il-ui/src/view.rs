@@ -2,19 +2,21 @@
 //! the files panel on the left, the title bar above both.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gpui::{
-    div, prelude::*, px, svg, Context, ExternalPaths, FocusHandle, Focusable, KeyDownEvent,
-    MouseButton, PathPromptOptions, Render, SharedString, Window,
+    div, prelude::*, px, svg, AnyElement, Context, ExternalPaths, FocusHandle, Focusable,
+    KeyDownEvent, MouseButton, PathPromptOptions, Render, SharedString, Window,
 };
 use il_core::{
     format,
     layout,
-    model::{Direction, Message, SharedFile},
+    model::{Delivery, Direction, Message, SharedFile},
     strings::Strings,
     theme::{Accent, Rgba, Tokens},
     WINDOW_TITLE,
 };
+use il_transport::{github::GitHub, keychain, Repo, Transport, TransportError};
 
 use crate::color::to_gpui;
 
@@ -50,19 +52,49 @@ pub struct LinkView {
     accent: Accent,
     messages: Vec<Message>,
     files: Vec<SharedFile>,
+    /// The path each file in `files` came from, index for index. Only the app can read the disk,
+    /// and only the path can be uploaded, so the two lists are kept in step.
+    file_paths: Vec<Option<PathBuf>>,
     draft: String,
     focus: FocusHandle,
+    /// The channel, when this build holds a token for it. `None` means nothing leaves the machine,
+    /// and the window says so in words instead of pretending.
+    transport: Option<Arc<dyn Transport>>,
+    /// The conversation this window reads and writes: one issue in the repository.
+    thread: u64,
+    /// One sentence at the top of the chat when something needs saying.
+    notice: Option<String>,
+    /// True while the token field is open.
+    signing_in: bool,
+    token: String,
+    sign_focus: FocusHandle,
 }
 
 impl LinkView {
     pub fn new(cx: &mut Context<Self>, family: Option<String>) -> LinkView {
+        LinkView::with_transport(cx, family, None)
+    }
+
+    /// The same window with a channel behind it, or without one.
+    pub fn with_transport(
+        cx: &mut Context<Self>,
+        family: Option<String>,
+        transport: Option<Arc<dyn Transport>>,
+    ) -> LinkView {
         LinkView {
             family,
             accent: Accent::default(),
             messages: Vec::new(),
             files: Vec::new(),
+            file_paths: Vec::new(),
             draft: String::new(),
             focus: cx.focus_handle(),
+            transport,
+            thread: 1,
+            notice: None,
+            signing_in: false,
+            token: String::new(),
+            sign_focus: cx.focus_handle(),
         }
     }
 
@@ -71,22 +103,73 @@ impl LinkView {
         cx.notify();
     }
 
-    fn send(&mut self, cx: &mut Context<Self>) {
+    /// A message the person wrote. It joins the conversation at once, and the channel hears about
+    /// it next: a window that waits for the network before showing its own words feels broken.
+    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.draft.trim().to_string();
         if text.is_empty() {
             return;
         }
-        self.messages.push(Message {
-            text,
-            direction: Direction::Outgoing,
-        });
         self.draft.clear();
+        self.messages.push(Message::typed(text));
+        let index = self.messages.len() - 1;
+        self.deliver(index, window, cx);
+    }
+
+    /// Hand one written message to the channel, or say in words why it cannot go.
+    fn deliver(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(transport) = self.transport.clone() else {
+            if let Some(message) = self.messages.get_mut(index) {
+                message.delivery = Delivery::NotSent;
+            }
+            self.notice = Some(Strings::SIGN_IN_NEEDED.to_string());
+            cx.notify();
+            return;
+        };
+
+        let thread = self.thread;
+        let body = self.messages[index].text.clone();
+        self.messages[index].delivery = Delivery::Waiting;
+        cx.notify();
+
+        cx.spawn_in(window, async move |this, cx| {
+            // The network is slow and the window is not: the call happens off the drawing thread.
+            let result = cx
+                .background_executor()
+                .spawn(async move { transport.send(thread, &body) })
+                .await;
+            this.update_in(cx, |this, _window, cx| this.settled(index, result, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    fn settled(
+        &mut self,
+        index: usize,
+        result: Result<il_transport::Message, TransportError>,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
+            Ok(_) => {
+                if let Some(message) = self.messages.get_mut(index) {
+                    message.delivery = Delivery::Sent;
+                }
+                self.notice = None;
+            }
+            Err(error) => {
+                if let Some(message) = self.messages.get_mut(index) {
+                    message.delivery = Delivery::NotSent;
+                }
+                self.notice = Some(error.user_message());
+            }
+        }
         cx.notify();
     }
 
-    /// Files chosen on disk, or dropped on the panel, join the list. Milestone one keeps them in
-    /// memory: nothing is uploaded anywhere.
-    fn add_paths(&mut self, paths: Vec<PathBuf>) {
+    /// Files chosen on disk, or dropped on the panel, join the list and go up next.
+    fn add_paths(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let first = self.files.len();
         for path in paths {
             let bytes = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
             let name = path
@@ -94,7 +177,47 @@ impl LinkView {
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_else(|| path.to_string_lossy().to_string());
             self.files.push(SharedFile::new(name, bytes, Direction::Outgoing));
+            self.file_paths.push(Some(path));
         }
+        for index in first..self.files.len() {
+            self.upload(index, window, cx);
+        }
+    }
+
+    /// Put one file in the conversation's folder, or say in words why it stayed here.
+    fn upload(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(path) = self.file_paths.get(index).cloned().flatten() else {
+            return;
+        };
+        let Some(transport) = self.transport.clone() else {
+            self.notice = Some(Strings::SIGN_IN_NEEDED.to_string());
+            cx.notify();
+            return;
+        };
+
+        let thread = self.thread;
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { transport.upload_file(thread, &path) })
+                .await;
+            this.update_in(cx, |this, _window, cx| {
+                match result {
+                    Ok(_) => {
+                        if let Some(file) = this.files.get_mut(index) {
+                            file.uploaded = true;
+                        }
+                        this.notice = None;
+                    }
+                    Err(error) => {
+                        this.notice = Some(error.user_message());
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn pick_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -107,8 +230,8 @@ impl LinkView {
         let picked = cx.prompt_for_paths(options);
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = picked.await {
-                this.update_in(cx, |this, _window, cx| {
-                    this.add_paths(paths);
+                this.update_in(cx, |this, window, cx| {
+                    this.add_paths(paths, window, cx);
                     cx.notify();
                 })
                 .ok();
@@ -117,7 +240,7 @@ impl LinkView {
         .detach();
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
         if modifiers.control || modifiers.platform {
             return;
@@ -126,7 +249,7 @@ impl LinkView {
             "backspace" => {
                 self.draft.pop();
             }
-            "enter" => self.send(cx),
+            "enter" => self.send(window, cx),
             _ => {
                 if let Some(typed) = event.keystroke.key_char.as_ref() {
                     self.draft.push_str(typed);
@@ -134,6 +257,91 @@ impl LinkView {
             }
         }
         cx.notify();
+    }
+
+    /// The token field: typed into, never shown, saved to the Keychain on Enter.
+    fn on_token_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event.keystroke.key.as_str() {
+            "backspace" => {
+                self.token.pop();
+            }
+            "enter" => {
+                self.save_token(window, cx);
+                return;
+            }
+            "escape" => {
+                self.token.clear();
+                self.signing_in = false;
+            }
+            _ => {
+                if let Some(typed) = event.keystroke.key_char.as_ref() {
+                    self.token.push_str(typed);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// The person's own token, from their own hands: the app never carries one in its source and
+    /// never asks for it in a message.
+    fn save_token(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let token = self.token.trim().to_string();
+        if token.is_empty() {
+            return;
+        }
+        match keychain::save(&token) {
+            Ok(()) => {
+                self.transport = Some(Arc::new(GitHub::new(
+                    Repo::new(il_core::DATA_REPO_OWNER, il_core::DATA_REPO_NAME),
+                    token,
+                )));
+                self.token.clear();
+                self.signing_in = false;
+                self.notice = Some(Strings::SIGN_IN_SAVED.to_string());
+
+                // Anything written or dropped while there was no token goes out now.
+                let waiting: Vec<usize> = self
+                    .messages
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, message)| {
+                        message.direction == Direction::Outgoing && message.delivery == Delivery::NotSent
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                for index in waiting {
+                    self.deliver(index, window, cx);
+                }
+                let pending: Vec<usize> = self
+                    .files
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, file)| !file.uploaded)
+                    .map(|(index, _)| index)
+                    .collect();
+                for index in pending {
+                    self.upload(index, window, cx);
+                }
+            }
+            Err(error) => {
+                self.notice = Some(error.user_message());
+            }
+        }
+        cx.notify();
+    }
+
+    /// What the photographed build shows: one message typed and one file dropped, both through the
+    /// same two paths a person's hands use. With no token they land in the list and say, in words,
+    /// that they have not gone anywhere yet.
+    pub fn demonstrate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = std::env::temp_dir().join("instinct-link-demo");
+        let _ = std::fs::create_dir_all(&folder);
+        let path = folder.join("خطة-الأسبوع.pdf");
+        let _ = std::fs::write(&path, vec![0u8; 2_400_000]);
+
+        self.draft = "جاهز يا سوزي، ابعتلي آخر نسخة من الخطة.".to_string();
+        self.send(window, cx);
+        self.add_paths(vec![path], window, cx);
     }
 }
 
@@ -219,8 +427,88 @@ impl LinkView {
             .flex_col()
             .flex_1()
             .min_w(px(0.0))
+            .when(self.notice.is_some() || self.signing_in, |pane| {
+                pane.child(self.notice_bar(tokens, cx))
+            })
             .child(div().flex().flex_col().flex_1().min_h(px(0.0)).child(middle))
             .child(self.composer(tokens, cx))
+    }
+
+    /// One line at the top of the chat: what the window cannot do yet, and the way to fix it.
+    fn notice_bar(&self, tokens: Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let mut bar = div()
+            .flex()
+            .items_center()
+            .gap(px(12.0))
+            .mx(px(28.0))
+            .mt(px(14.0))
+            .px(px(14.0))
+            .py(px(10.0))
+            .rounded(px(12.0))
+            .bg(to_gpui(tokens.accent.mid().with_alpha(0.12)))
+            .border_1()
+            .border_color(to_gpui(tokens.accent.mid().with_alpha(0.32)));
+
+        if self.signing_in {
+            // The field shows dots, never the token itself.
+            let shown = if self.token.is_empty() {
+                Strings::SIGN_IN_PROMPT.to_string()
+            } else {
+                "•".repeat(self.token.len())
+            };
+            let ink = if self.token.is_empty() {
+                tokens.placeholder
+            } else {
+                tokens.body
+            };
+            bar = bar
+                .track_focus(&self.sign_focus)
+                .on_key_down(cx.listener(Self::on_token_key))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| {
+                        window.focus(&this.sign_focus, cx);
+                        cx.notify();
+                    }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(12.5))
+                        .text_color(to_gpui(ink))
+                        .child(shown),
+                );
+        } else {
+            bar = bar
+                .child(
+                    div()
+                        .flex_1()
+                        .text_size(px(12.5))
+                        .text_color(to_gpui(tokens.text2))
+                        .child(self.notice.clone().unwrap_or_default()),
+                )
+                .child(
+                    div()
+                        .px(px(11.0))
+                        .py(px(5.0))
+                        .rounded(px(8.0))
+                        .bg(to_gpui(tokens.accent.mid()))
+                        .cursor_pointer()
+                        .text_size(px(12.0))
+                        .text_color(to_gpui(Rgba::rgb(0x0B1020)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, window, cx| {
+                                this.signing_in = true;
+                                window.focus(&this.sign_focus, cx);
+                                cx.notify();
+                            }),
+                        )
+                        .child(Strings::SIGN_IN),
+                );
+        }
+
+        bar.into_any_element()
     }
 
     fn empty_state(&self, tokens: Tokens) -> impl IntoElement {
@@ -300,23 +588,34 @@ impl LinkView {
             tokens.body
         };
 
+        let mut bubble = div()
+            .max_w(px(440.0))
+            .px(px(16.0))
+            .py(px(12.0))
+            .rounded(px(17.0))
+            .bg(to_gpui(fill))
+            .border_1()
+            .border_color(to_gpui(line))
+            .text_size(px(14.0))
+            .text_color(to_gpui(ink))
+            .child(message.text.clone());
+
+        // A bubble that has not landed says so, in small print, instead of looking sent.
+        if let Some(note) = message.note() {
+            bubble = bubble.child(
+                div()
+                    .pt(px(4.0))
+                    .text_size(px(11.0))
+                    .text_color(to_gpui(tokens.text3))
+                    .child(note),
+            );
+        }
+
         div()
             .flex()
             .w_full()
             .when(outgoing, |element| element.justify_end())
-            .child(
-                div()
-                    .max_w(px(440.0))
-                    .px(px(16.0))
-                    .py(px(12.0))
-                    .rounded(px(17.0))
-                    .bg(to_gpui(fill))
-                    .border_1()
-                    .border_color(to_gpui(line))
-                    .text_size(px(14.0))
-                    .text_color(to_gpui(ink))
-                    .child(message.text.clone()),
-            )
+            .child(bubble)
     }
 
     fn composer(&self, tokens: Tokens, cx: &mut Context<Self>) -> impl IntoElement {
@@ -355,7 +654,7 @@ impl LinkView {
             .cursor_pointer()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.send(cx)),
+                cx.listener(|this, _, window, cx| this.send(window, cx)),
             )
             .child(
                 svg()
@@ -477,8 +776,8 @@ impl LinkView {
                 .bg(rest_fill)
                 // A file dragged in from Finder lights the zone up.
                 .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(hover_fill))
-                .on_drop(cx.listener(|this, paths: &ExternalPaths, _window, cx| {
-                    this.add_paths(paths.0.iter().cloned().collect());
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                    this.add_paths(paths.0.iter().cloned().collect(), window, cx);
                     cx.notify();
                 }))
                 .cursor_pointer()
@@ -546,7 +845,7 @@ impl LinkView {
                         div()
                             .text_size(px(11.5))
                             .text_color(to_gpui(Rgba::rgb(0x7D8695)))
-                            .child(file.meta()),
+                            .child(file.line()),
                     ),
             )
             .child(

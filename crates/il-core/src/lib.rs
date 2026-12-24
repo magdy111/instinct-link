@@ -13,3 +13,8 @@ pub const APP_NAME: &str = "Instinct Link";
 
 /// The window title, as asked for: the app's name, not the page's.
 pub const WINDOW_TITLE: &str = APP_NAME;
+
+/// Where the conversations live: one private repository per person, holding that person's issues
+/// and files and nothing else. The app's token reaches this repository only.
+pub const DATA_REPO_OWNER: &str = "magdy111";
+pub const DATA_REPO_NAME: &str = "instinct-link-data";
