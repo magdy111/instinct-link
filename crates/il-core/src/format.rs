@@ -44,9 +44,11 @@ pub fn size_text(bytes: u64) -> String {
     format!("{} {}", arabic_digits(&number), unit)
 }
 
-/// "استلمته · ٢٫٤ م.ب" — who sent the file, and how big it is.
+/// "أضفته · ٢٫٤ م.ب" — whose side the file is on, and how big it is. A file the person put in is
+/// "added", never "sent": it is only sent once it is really in the channel, and the row says that
+/// separately.
 pub fn file_meta(received: bool, bytes: u64) -> String {
-    let verb = if received { "استلمته" } else { "أرسلته" };
+    let verb = if received { "استلمته" } else { "أضفته" };
     format!("{verb} · {}", size_text(bytes))
 }
 
@@ -70,6 +72,6 @@ mod tests {
     #[test]
     fn a_meta_line_says_which_way_it_went() {
         assert_eq!(file_meta(true, 2_400_000), "استلمته · ٢٫٤ م.ب");
-        assert_eq!(file_meta(false, 860_000), "أرسلته · ٨٦٠ ك.ب");
+        assert_eq!(file_meta(false, 860_000), "أضفته · ٨٦٠ ك.ب");
     }
 }

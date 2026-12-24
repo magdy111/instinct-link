@@ -101,6 +101,9 @@ fn main() {
         let opened = cx.open_window(options, move |window, cx| {
             let family = window_family.clone();
             let view = cx.new(|cx| LinkView::with_transport(cx, family, transport.clone()));
+            if transport.is_some() {
+                view.update(cx, |view, cx| view.start_polling(window, cx));
+            }
             if show_demo {
                 view.update(cx, |view, cx| view.demonstrate(window, cx));
             }

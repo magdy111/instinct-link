@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
     div, prelude::*, px, svg, AnyElement, Context, ExternalPaths, FocusHandle, Focusable,
@@ -19,6 +20,11 @@ use il_core::{
 use il_transport::{github::GitHub, keychain, Repo, Transport, TransportError};
 
 use crate::color::to_gpui;
+
+/// How often the window asks the repository whether anything has arrived. The other side reads the
+/// repository when it comes up rather than the moment a message lands, so this is about noticing,
+/// not about being quick.
+const POLL_EVERY: Duration = Duration::from_secs(20);
 
 /// The window's own icons, drawn from the same shapes as the approved sample.
 mod icon {
@@ -64,6 +70,10 @@ pub struct LinkView {
     thread: u64,
     /// One sentence at the top of the chat when something needs saying.
     notice: Option<String>,
+    /// The newest message id this window has seen, which is how the next poll knows what is new.
+    last_seen: Option<u64>,
+    /// One poll at a time, however many times the window is woken.
+    polling: bool,
     /// True while the token field is open.
     signing_in: bool,
     token: String,
@@ -92,6 +102,8 @@ impl LinkView {
             transport,
             thread: 1,
             notice: None,
+            last_seen: None,
+            polling: false,
             signing_in: false,
             token: String::new(),
             sign_focus: cx.focus_handle(),
@@ -282,6 +294,77 @@ impl LinkView {
         cx.notify();
     }
 
+    /// Ask the repository for what has arrived, and keep asking while the window is open.
+    pub fn start_polling(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.polling {
+            return;
+        }
+        let Some(transport) = self.transport.clone() else {
+            return;
+        };
+        self.polling = true;
+        let thread = self.thread;
+
+        cx.spawn_in(window, async move |this, cx| loop {
+            let cursor = match this.update(cx, |view, _| view.last_seen) {
+                Ok(cursor) => cursor,
+                Err(_) => break, // the window is gone
+            };
+            let transport = transport.clone();
+            let arrived = cx
+                .background_executor()
+                .spawn(async move { transport.fetch_new(thread, cursor) })
+                .await;
+            if this
+                .update(cx, |view, cx| view.absorb(arrived, cx))
+                .is_err()
+            {
+                break;
+            }
+            cx.background_executor().timer(POLL_EVERY).await;
+        })
+        .detach();
+    }
+
+    /// Take one poll's worth of messages into the conversation.
+    fn absorb(
+        &mut self,
+        arrived: Result<Vec<il_transport::Message>, TransportError>,
+        cx: &mut Context<Self>,
+    ) {
+        match arrived {
+            Ok(messages) => {
+                for message in messages {
+                    if let Some(cursor) = self.last_seen {
+                        if message.id <= cursor {
+                            continue;
+                        }
+                    }
+                    self.last_seen = Some(message.id);
+
+                    if message.from_me {
+                        // Our own message coming back: the window already shows it, so this is
+                        // the moment it is known to have landed, not a second copy of it.
+                        if let Some(local) = self.messages.iter_mut().find(|local| {
+                            local.direction == Direction::Outgoing
+                                && local.text == message.body
+                                && local.delivery != Delivery::Sent
+                        }) {
+                            local.delivery = Delivery::Sent;
+                        }
+                    } else {
+                        self.messages.push(Message::arrived(message.body));
+                    }
+                }
+                self.notice = None;
+            }
+            Err(error) => {
+                self.notice = Some(error.user_message());
+            }
+        }
+        cx.notify();
+    }
+
     /// The person's own token, from their own hands: the app never carries one in its source and
     /// never asks for it in a message.
     fn save_token(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -322,6 +405,9 @@ impl LinkView {
                 for index in pending {
                     self.upload(index, window, cx);
                 }
+
+                // And from now on, listen.
+                self.start_polling(window, cx);
             }
             Err(error) => {
                 self.notice = Some(error.user_message());
