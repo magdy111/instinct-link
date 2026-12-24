@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 gpui = "0.3.0"
-gpui_platform = "0.3.0"
+# `font-kit` is what gives macOS a real text system. Without it gpui_platform
+# installs a no-op one: layout and paint report success and no glyph is ever drawn.
+gpui_platform = { version = "0.3.0", features = ["font-kit"] }
 il-core = { path = "../il-core" }
 il-ui = { path = "../il-ui" }
