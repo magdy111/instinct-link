@@ -36,6 +36,9 @@ fn main() {
         if let Err(error) = fonts::register(cx) {
             logging::line(&error);
         }
+        // Ask the machine which families it really has, and draw with one of those.
+        let family = fonts::resolve(&cx.text_system().all_font_names());
+        logging::line(&format!("drawing with the family {family}"));
 
         let bounds = Bounds::centered(
             None,
@@ -52,7 +55,11 @@ fn main() {
             ..Default::default()
         };
 
-        cx.open_window(options, |_, cx| cx.new(|cx| LinkView::new(cx)))
+        let window_family = family.clone();
+        cx.open_window(options, move |_, cx| {
+            let family = window_family.clone();
+            cx.new(|cx| LinkView::new(cx, family))
+        })
             .detach_and_log_err(cx);
         logging::line("window opened");
         cx.activate(true);

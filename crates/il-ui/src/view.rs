@@ -16,7 +16,7 @@ use il_core::{
     WINDOW_TITLE,
 };
 
-use crate::{color::to_gpui, fonts};
+use crate::color::to_gpui;
 
 /// The window's own icons, drawn from the same shapes as the approved sample.
 mod icon {
@@ -44,6 +44,9 @@ mod icon {
 }
 
 pub struct LinkView {
+    /// The family the machine actually has, resolved once at startup. Asking for a family that
+    /// is not there draws no text at all, so the name comes from the system's own list.
+    family: String,
     accent: Accent,
     messages: Vec<Message>,
     files: Vec<SharedFile>,
@@ -52,8 +55,9 @@ pub struct LinkView {
 }
 
 impl LinkView {
-    pub fn new(cx: &mut Context<Self>) -> LinkView {
+    pub fn new(cx: &mut Context<Self>, family: String) -> LinkView {
         LinkView {
+            family,
             accent: Accent::default(),
             messages: Vec::new(),
             files: Vec::new(),
@@ -148,7 +152,7 @@ impl Render for LinkView {
             .flex_col()
             .size_full()
             .bg(to_gpui(tokens.wall))
-            .font_family(fonts::family())
+            .font_family(self.family.clone())
             .text_color(to_gpui(tokens.body))
             .child(self.titlebar(tokens, cx))
             .child(
@@ -319,6 +323,43 @@ impl LinkView {
             self.draft.clone().into()
         };
 
+        let attach = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(34.0))
+            .rounded(px(10.0))
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| this.pick_files(window, cx)),
+            )
+            .child(
+                svg()
+                    .data(icon::PAPERCLIP)
+                    .size(px(18.0))
+                    .text_color(to_gpui(tokens.muted_icon)),
+            );
+
+        let send = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(px(36.0))
+            .rounded(px(18.0))
+            .bg(to_gpui(tokens.accent.mid()))
+            .cursor_pointer()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.send(cx)),
+            )
+            .child(
+                svg()
+                    .data(icon::ARROW_UP)
+                    .size(px(18.0))
+                    .text_color(to_gpui(Rgba::rgb(0x0B1020))),
+            );
+
         div().px(px(28.0)).pt(px(16.0)).pb(px(22.0)).child(
             div()
                 .flex()
@@ -339,25 +380,8 @@ impl LinkView {
                     }),
                 )
                 .on_key_down(cx.listener(Self::on_key))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(34.0))
-                        .rounded(px(10.0))
-                        .cursor_pointer()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, window, cx| this.pick_files(window, cx)),
-                        )
-                        .child(
-                            svg()
-                                .data(icon::PAPERCLIP)
-                                .size(px(18.0))
-                                .text_color(to_gpui(tokens.muted_icon)),
-                        ),
-                )
+                // Right to left: the send button sits on the left, the paperclip on the right.
+                .child(send)
                 .child(
                     div()
                         .flex_1()
@@ -365,26 +389,7 @@ impl LinkView {
                         .text_color(to_gpui(if empty { tokens.placeholder } else { tokens.body }))
                         .child(shown),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(36.0))
-                        .rounded(px(18.0))
-                        .bg(to_gpui(tokens.accent.mid()))
-                        .cursor_pointer()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| this.send(cx)),
-                        )
-                        .child(
-                            svg()
-                                .data(icon::ARROW_UP)
-                                .size(px(18.0))
-                                .text_color(to_gpui(Rgba::rgb(0x0B1020))),
-                        ),
-                ),
+                .child(attach),
         )
     }
 
@@ -402,12 +407,7 @@ impl LinkView {
                     .px(px(20.0))
                     .pt(px(18.0))
                     .pb(px(12.0))
-                    .child(
-                        div()
-                            .text_size(px(14.0))
-                            .text_color(to_gpui(tokens.text))
-                            .child(Strings::FILES_TITLE),
-                    )
+                    .child(div().flex_1())
                     .child(
                         div()
                             .px(px(8.0))
@@ -418,7 +418,12 @@ impl LinkView {
                             .text_color(to_gpui(tokens.muted_icon))
                             .child(format::arabic_digits(&self.files.len().to_string())),
                     )
-                    .child(div().flex_1()),
+                    .child(
+                        div()
+                            .text_size(px(14.0))
+                            .text_color(to_gpui(tokens.text))
+                            .child(Strings::FILES_TITLE),
+                    ),
             )
             .child(self.drop_zone(tokens, cx))
             .child(
