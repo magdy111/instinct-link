@@ -90,13 +90,12 @@ fn serve(mut stream: TcpStream, log: Arc<Mutex<Vec<Seen>>>, counts: Counts) -> s
 fn route(method: &str, path: &str, body: &str, counts: &Counts) -> (u16, String) {
     let comments = "/repos/magdy-test/instinct-link-data/issues/7/comments";
     match (method, path) {
-        ("GET", "/user") => (200, r#"{"login":"magdy-test"}"#.to_string()),
         ("GET", p) if p.starts_with(comments) => (
             200,
             r#"[
-                {"id":100,"body":"أول رد","user":{"login":"instinct-bot"},"created_at":"2026-12-24T10:00:00Z"},
+                {"id":100,"body":"أول رد\n\n<!--instinct-link-->\n","user":{"login":"magdy-test"},"created_at":"2026-12-24T10:00:00Z"},
                 {"id":101,"body":"رسالة مني","user":{"login":"magdy-test"},"created_at":"2026-12-24T10:01:00Z"},
-                {"id":102,"body":"رد تاني","user":{"login":"instinct-bot"},"created_at":"2026-12-24T10:02:00Z"}
+                {"id":102,"body":"رد تاني\n\n<!--instinct-link-->\n","user":{"login":"magdy-test"},"created_at":"2026-12-24T10:02:00Z"}
             ]"#
             .to_string(),
         ),
@@ -165,8 +164,9 @@ fn polling_hands_back_the_whole_thread_and_only_what_is_new() {
     let ids: Vec<u64> = all.iter().map(|message| message.id).collect();
     assert_eq!(ids, vec![100, 101, 102], "oldest first");
     assert_eq!(all[1].body, "رسالة مني");
-    assert!(!all[0].from_me, "the other side is not me");
-    assert!(all[1].from_me, "my own comment is mine");
+    assert!(!all[0].from_me, "the marked comment is the Instinct's");
+    assert_eq!(all[0].body, "أول رد", "the mark is stripped before the window sees it");
+    assert!(all[1].from_me, "an unmarked comment is the person's own");
 
     let new = transport.fetch_new(7, Some(101)).expect("poll again");
     assert_eq!(new.len(), 1);

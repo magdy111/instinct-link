@@ -26,6 +26,8 @@ impl Strings {
     pub const SIGN_IN: &'static str = "سجل دخول";
     pub const SIGN_IN_PROMPT: &'static str = "الصق التوكن هنا واضغط إنتر";
     pub const SIGN_IN_SAVED: &'static str = "اتحفظ. هحاول أبعت اللي مكتوب دلوقتي.";
+    /// The other side reads the repository when it comes up, not the moment a message lands.
+    pub const REPLY_MAY_TAKE_A_WHILE: &'static str = "الرد ممكن يتأخر شوية";
 
     // The network, said in words a person can act on: no status codes, no English.
     pub const TRANSPORT_NO_TOKEN: &'static str = "مفيش توكن محفوظ لسه، فمش قادر أقرأ الريبو.";
@@ -61,6 +63,7 @@ mod tests {
             Strings::SIGN_IN,
             Strings::SIGN_IN_PROMPT,
             Strings::SIGN_IN_SAVED,
+            Strings::REPLY_MAY_TAKE_A_WHILE,
             Strings::TRANSPORT_NO_TOKEN,
             Strings::TRANSPORT_OFFLINE,
             Strings::TRANSPORT_FORBIDDEN,

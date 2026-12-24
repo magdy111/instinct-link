@@ -2,7 +2,6 @@
 //! contents API for files.
 
 use std::path::Path;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -12,14 +11,30 @@ use crate::{Attachment, Message, Repo, Transport, TransportError, MAX_FILE_BYTES
 
 const API: &str = "https://api.github.com";
 
+/// The line the other side signs its messages with, on a line of its own.
+///
+/// Every comment in this repository is written by the same GitHub account, so the author cannot
+/// say whose voice a message is in. This can: a message carrying the mark is the Instinct's, one
+/// without it is the person's own. The repository is private and nobody else writes in it.
+pub const INSTINCT_MARK: &str = "<!--instinct-link-->";
+
+/// One comment's raw body, split into what the window shows and whose voice it is.
+pub fn read_body(raw: &str) -> (String, bool) {
+    let mut body = raw.to_string();
+    let mut from_instinct = false;
+    if let Some(index) = body.find(INSTINCT_MARK) {
+        from_instinct = true;
+        body.replace_range(index..index + INSTINCT_MARK.len(), "");
+    }
+    (body.trim().to_string(), from_instinct)
+}
+
 /// One repository, spoken to over the REST API with a token that reaches that repository and
 /// nothing else.
 pub struct GitHub {
     repo: Repo,
     token: String,
     api: String,
-    /// The account the token belongs to, asked for once. It is how a comment is known to be ours.
-    login: OnceLock<String>,
     agent: ureq::Agent,
 }
 
@@ -29,7 +44,6 @@ impl GitHub {
             repo,
             token: token.into(),
             api: API.to_string(),
-            login: OnceLock::new(),
             agent: ureq::AgentBuilder::new()
                 .timeout_connect(Duration::from_secs(10))
                 .timeout(Duration::from_secs(30))
@@ -48,23 +62,6 @@ impl GitHub {
     /// A plain read, for the few places that look before they leap.
     pub fn get_json(&self, path: &str) -> Result<Value, TransportError> {
         self.request("GET", &format!("{}{}", self.api, path), None)
-    }
-
-    /// The token's account, resolved once per client.
-    fn me(&self) -> Result<&str, TransportError> {
-        if let Some(login) = self.login.get() {
-            return Ok(login.as_str());
-        }
-        let value = self.get_json("/user")?;
-        let login = value["login"].as_str().unwrap_or_default().to_string();
-        if login.is_empty() {
-            return Err(TransportError::Refused {
-                status: 401,
-                detail: "the token belongs to no account".into(),
-            });
-        }
-        let _ = self.login.set(login);
-        Ok(self.login.get().map(String::as_str).unwrap_or_default())
     }
 
     fn request(
@@ -132,7 +129,6 @@ impl Transport for GitHub {
     }
 
     fn fetch_new(&self, thread: u64, after: Option<u64>) -> Result<Vec<Message>, TransportError> {
-        let me = self.me()?.to_string();
         let mut messages = Vec::new();
 
         // Oldest first, a hundred at a time, until the page comes back short. The cursor is the
@@ -156,11 +152,11 @@ impl Transport for GitHub {
                         continue;
                     }
                 }
-                let login = item["user"]["login"].as_str().unwrap_or_default();
+                let (body, from_instinct) = read_body(item["body"].as_str().unwrap_or_default());
                 messages.push(Message {
                     id,
-                    body: item["body"].as_str().unwrap_or_default().to_string(),
-                    from_me: login.eq_ignore_ascii_case(&me),
+                    body,
+                    from_me: !from_instinct,
                     created_at: item["created_at"].as_str().unwrap_or_default().to_string(),
                 });
             }
@@ -260,6 +256,17 @@ fn encode_segment(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mark_says_whose_voice_it_is_and_never_reaches_the_window() {
+        let (body, theirs) = read_body("تمام، هبعتلك الملف.\n\n<!--instinct-link-->\n");
+        assert!(theirs);
+        assert_eq!(body, "تمام، هبعتلك الملف.");
+
+        let (body, theirs) = read_body("جاهز يا سوزي");
+        assert!(!theirs, "no mark means the person's own words");
+        assert_eq!(body, "جاهز يا سوزي");
+    }
 
     #[test]
     fn a_name_with_a_space_and_an_arabic_letter_survives_the_path() {

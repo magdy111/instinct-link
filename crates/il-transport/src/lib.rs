@@ -5,6 +5,10 @@
 //! timestamps for free, and two writers never fight over one file the way they would over a single
 //! document both sides rewrite.
 //!
+//! Every comment there is written by one GitHub account, so a message's author says nothing about
+//! whose voice it is in; the other side signs its own with a mark, and [`github::read_body`] strips
+//! it before the window ever sees the words.
+//!
 //! Everything the window needs from the network is three verbs, so the day the channel changes the
 //! window does not: [`Transport::send`], [`Transport::fetch_new`] and [`Transport::upload_file`].
 

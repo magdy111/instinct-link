@@ -567,6 +567,24 @@ impl LinkView {
         for message in &self.messages {
             column = column.child(self.bubble(tokens, message));
         }
+
+        // A reply arrives when the other side next reads the repository, so the window never
+        // promises that it is coming this second. Only worth saying once something has landed.
+        let waiting_on_a_reply = self
+            .messages
+            .last()
+            .map(|message| {
+                message.direction == Direction::Outgoing && message.delivery == Delivery::Sent
+            })
+            .unwrap_or(false);
+        if waiting_on_a_reply {
+            column = column.child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(to_gpui(tokens.text3))
+                    .child(Strings::REPLY_MAY_TAKE_A_WHILE),
+            );
+        }
         column
     }
 
