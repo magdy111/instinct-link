@@ -3,6 +3,7 @@ name: build
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/screenshots/**']
   workflow_dispatch:
 
 jobs:
@@ -16,6 +17,7 @@ jobs:
   macos:
     runs-on: macos-15
     strategy:
+      fail-fast: false
       matrix:
         target: [aarch64-apple-darwin, x86_64-apple-darwin]
     steps:
@@ -28,3 +30,42 @@ jobs:
         run: cargo build --release --target ${{ matrix.target }}
       - name: Report the binary
         run: lipo -archs target/${{ matrix.target }}/release/instinct-link
+
+  # The window has to be seen, not assumed: the app is started for real on a Mac runner, given
+  # ten seconds, photographed, and then it closes itself.
+  screenshot:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustc --version && cargo --version
+      - name: Add target
+        run: rustup target add aarch64-apple-darwin
+      - name: Build
+        run: cargo build --release --target aarch64-apple-darwin
+      - name: Open the window and photograph it
+        run: |
+          set -euo pipefail
+          ./target/aarch64-apple-darwin/release/instinct-link --smoke 45000 &
+          sleep 12
+          screencapture -x -o window.png
+          ls -l window.png
+          sips -g pixelWidth -g pixelHeight window.png
+      - name: Keep the screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-screenshot
+          path: window.png
+          if-no-files-found: error
+      - name: Also commit it, so it can be read from a plain link
+        run: |
+          set -euo pipefail
+          mkdir -p docs/screenshots
+          cp window.png docs/screenshots/window.png
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/window.png
+          git commit -m "Screenshot: the window on macOS" || echo "nothing changed"
+          git push

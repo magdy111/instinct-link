@@ -2,13 +2,35 @@
 
 mod logging;
 
+use std::time::Duration;
+
 use gpui::{prelude::*, px, size, App, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
 use gpui_platform::application;
 use il_core::{layout, WINDOW_TITLE};
 use il_ui::{fonts, LinkView};
 
+/// `--smoke <milliseconds>`: open the window, then close it by itself. Used by the build that
+/// photographs the window on a runner, so nothing is left running after the picture is taken.
+fn smoke_millis() -> Option<u64> {
+    let mut args = std::env::args().skip(1);
+    while let Some(argument) = args.next() {
+        if argument == "--smoke" {
+            return args.next().and_then(|value| value.parse().ok());
+        }
+    }
+    None
+}
+
 fn main() {
     logging::install();
+
+    if let Some(millis) = smoke_millis() {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(millis));
+            logging::line("smoke run finished");
+            std::process::exit(0);
+        });
+    }
 
     application().run(|cx: &mut App| {
         if let Err(error) = fonts::register(cx) {

@@ -1,8 +1,11 @@
 //! The window's one view. Right to left, as the approved sample draws it: the chat on the right,
 //! the files panel on the left, the title bar above both.
 
+use std::path::PathBuf;
+
 use gpui::{
-    div, prelude::*, px, Context, FocusHandle, Focusable, KeyDownEvent, Render, SharedString, Window,
+    div, prelude::*, px, svg, Context, ExternalPaths, FocusHandle, Focusable, KeyDownEvent,
+    MouseButton, PathPromptOptions, Render, SharedString, Window,
 };
 use il_core::{
     format,
@@ -14,6 +17,31 @@ use il_core::{
 };
 
 use crate::{color::to_gpui, fonts};
+
+/// The window's own icons, drawn from the same shapes as the approved sample.
+mod icon {
+    use il_core::model::FileKind;
+
+    pub const BUBBLE: &[u8] = include_bytes!("../assets/icons/bubble.svg");
+    pub const PAPERCLIP: &[u8] = include_bytes!("../assets/icons/paperclip.svg");
+    pub const ARROW_UP: &[u8] = include_bytes!("../assets/icons/arrow-up.svg");
+    pub const ARROW_DOWN: &[u8] = include_bytes!("../assets/icons/arrow-down.svg");
+    pub const TRAY_DOWN: &[u8] = include_bytes!("../assets/icons/tray-down.svg");
+    pub const DOC: &[u8] = include_bytes!("../assets/icons/doc.svg");
+    pub const PHOTO: &[u8] = include_bytes!("../assets/icons/photo.svg");
+    pub const WAVEFORM: &[u8] = include_bytes!("../assets/icons/waveform.svg");
+    pub const ARCHIVE: &[u8] = include_bytes!("../assets/icons/archive.svg");
+
+    pub fn of(kind: FileKind) -> &'static [u8] {
+        match kind {
+            FileKind::Document => DOC,
+            FileKind::Image => PHOTO,
+            FileKind::Audio => WAVEFORM,
+            FileKind::Archive => ARCHIVE,
+            FileKind::Other => DOC,
+        }
+    }
+}
 
 pub struct LinkView {
     accent: Accent,
@@ -50,6 +78,39 @@ impl LinkView {
         });
         self.draft.clear();
         cx.notify();
+    }
+
+    /// Files chosen on disk, or dropped on the panel, join the list. Milestone one keeps them in
+    /// memory: nothing is uploaded anywhere.
+    fn add_paths(&mut self, paths: Vec<PathBuf>) {
+        for path in paths {
+            let bytes = std::fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_else(|| path.to_string_lossy().to_string());
+            self.files.push(SharedFile::new(name, bytes, Direction::Outgoing));
+        }
+    }
+
+    fn pick_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("اختار ملفات".into()),
+        };
+        let picked = cx.prompt_for_paths(options);
+        cx.spawn_in(window, async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = picked.await {
+                this.update_in(cx, |this, _window, cx| {
+                    this.add_paths(paths);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
@@ -96,7 +157,7 @@ impl Render for LinkView {
                     .flex_1()
                     .min_h(px(0.0))
                     // Right to left: the files panel is drawn first, so it sits on the left.
-                    .child(self.files_pane(tokens))
+                    .child(self.files_pane(tokens, cx))
                     .child(div().w(px(1.0)).h_full().bg(to_gpui(tokens.hairline)))
                     .child(self.chat_pane(tokens, cx)),
             )
@@ -113,7 +174,7 @@ impl LinkView {
             .px(px(26.0))
             .border_b_1()
             .border_color(to_gpui(tokens.titlebar_line))
-            // The traffic lights sit on the left of a Mac window; this keeps the title clear of them.
+            // The traffic lights sit on the left of a Mac window; this keeps the title clear.
             .child(div().w(px(74.0)))
             .child(div().flex_1())
             .child(
@@ -125,7 +186,10 @@ impl LinkView {
                     .rounded(px(7.5))
                     .bg(to_gpui(tokens.accent.mid()))
                     .cursor_pointer()
-                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| this.cycle_accent(cx))),
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| this.cycle_accent(cx)),
+                    ),
             )
             .child(
                 div()
@@ -171,13 +235,10 @@ impl LinkView {
                     .border_1()
                     .border_color(to_gpui(Rgba::alpha(0xFFFFFF, 0.11)))
                     .child(
-                        // The sample's speech bubble, drawn as an outline at the same size.
-                        div()
-                            .w(px(30.0))
-                            .h(px(24.0))
-                            .rounded(px(8.0))
-                            .border_1()
-                            .border_color(to_gpui(tokens.accent.light())),
+                        svg()
+                            .data(icon::BUBBLE)
+                            .size(px(34.0))
+                            .text_color(to_gpui(tokens.accent.light())),
                     ),
             )
             .child(
@@ -271,7 +332,7 @@ impl LinkView {
                 .border_color(to_gpui(tokens.field_line))
                 .track_focus(&self.focus)
                 .on_mouse_down(
-                    gpui::MouseButton::Left,
+                    MouseButton::Left,
                     cx.listener(|this, _, window, cx| {
                         window.focus(&this.focus, cx);
                         cx.notify();
@@ -285,9 +346,17 @@ impl LinkView {
                         .justify_center()
                         .size(px(34.0))
                         .rounded(px(10.0))
-                        .text_size(px(18.0))
-                        .text_color(to_gpui(tokens.muted_icon))
-                        .child("+"),
+                        .cursor_pointer()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, window, cx| this.pick_files(window, cx)),
+                        )
+                        .child(
+                            svg()
+                                .data(icon::PAPERCLIP)
+                                .size(px(18.0))
+                                .text_color(to_gpui(tokens.muted_icon)),
+                        ),
                 )
                 .child(
                     div()
@@ -304,19 +373,22 @@ impl LinkView {
                         .size(px(36.0))
                         .rounded(px(18.0))
                         .bg(to_gpui(tokens.accent.mid()))
-                        .text_size(px(15.0))
-                        .text_color(to_gpui(Rgba::rgb(0x0B1020)))
                         .cursor_pointer()
                         .on_mouse_down(
-                            gpui::MouseButton::Left,
+                            MouseButton::Left,
                             cx.listener(|this, _, _, cx| this.send(cx)),
                         )
-                        .child("↑"),
+                        .child(
+                            svg()
+                                .data(icon::ARROW_UP)
+                                .size(px(18.0))
+                                .text_color(to_gpui(Rgba::rgb(0x0B1020))),
+                        ),
                 ),
         )
     }
 
-    fn files_pane(&self, tokens: Tokens) -> impl IntoElement {
+    fn files_pane(&self, tokens: Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let mut pane = div()
             .flex()
             .flex_col()
@@ -348,7 +420,7 @@ impl LinkView {
                     )
                     .child(div().flex_1()),
             )
-            .child(self.drop_zone(tokens))
+            .child(self.drop_zone(tokens, cx))
             .child(
                 div()
                     .px(px(24.0))
@@ -376,7 +448,10 @@ impl LinkView {
         pane
     }
 
-    fn drop_zone(&self, tokens: Tokens) -> impl IntoElement {
+    fn drop_zone(&self, tokens: Tokens, cx: &mut Context<Self>) -> impl IntoElement {
+        let hover_fill = to_gpui(tokens.accent.mid().with_alpha(0.18));
+        let rest_fill = to_gpui(tokens.accent.mid().with_alpha(0.07));
+
         div().px(px(16.0)).pb(px(10.0)).child(
             div()
                 .flex()
@@ -390,12 +465,23 @@ impl LinkView {
                 .border_1()
                 .border_dashed()
                 .border_color(to_gpui(tokens.drop_line))
-                .bg(to_gpui(tokens.accent.mid().with_alpha(0.07)))
+                .bg(rest_fill)
+                // A file dragged in from Finder lights the zone up.
+                .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(hover_fill))
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, _window, cx| {
+                    this.add_paths(paths.0.iter().cloned().collect());
+                    cx.notify();
+                }))
+                .cursor_pointer()
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| this.pick_files(window, cx)),
+                )
                 .child(
-                    div()
-                        .text_size(px(22.0))
-                        .text_color(to_gpui(tokens.accent.light()))
-                        .child("↓"),
+                    svg()
+                        .data(icon::TRAY_DOWN)
+                        .size(px(28.0))
+                        .text_color(to_gpui(tokens.accent.light())),
                 )
                 .child(
                     div()
@@ -428,9 +514,12 @@ impl LinkView {
                     .items_center()
                     .justify_center()
                     .size(px(28.0))
-                    .text_size(px(13.0))
-                    .text_color(to_gpui(Rgba::rgb(0x919BAB)))
-                    .child("↓"),
+                    .child(
+                        svg()
+                            .data(icon::ARROW_DOWN)
+                            .size(px(17.0))
+                            .text_color(to_gpui(Rgba::rgb(0x919BAB))),
+                    ),
             )
             .child(div().flex_1())
             .child(
@@ -461,9 +550,12 @@ impl LinkView {
                     .bg(to_gpui(tokens.tile))
                     .border_1()
                     .border_color(to_gpui(tokens.tile_line))
-                    .text_size(px(9.5))
-                    .text_color(to_gpui(tokens.tile_icon))
-                    .child(file.kind().tag()),
+                    .child(
+                        svg()
+                            .data(icon::of(file.kind()))
+                            .size(px(18.0))
+                            .text_color(to_gpui(tokens.tile_icon)),
+                    ),
             )
     }
 }
