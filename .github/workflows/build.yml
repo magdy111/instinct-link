@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Core tests (no window, no GPU)
-        run: cargo test -p il-core
+      - name: Core and transport tests (no window, no GPU, no network)
+        run: cargo test -p il-core -p il-transport
 
   # One Mac runner does the lot: both architectures, and a photograph of the window it built.
   mac:
@@ -78,8 +78,9 @@ jobs:
           screencapture -x -o window.png
           ls -l window.png
           sips -g pixelWidth -g pixelHeight window.png
-          # A 2x crop of the window's words, so a reviewer can read them without squinting.
-          sips -c 240 900 --cropOffset 300 380 window.png --out window-crop.png >/dev/null
+          # A 2x crop of the window's middle, where the words are, so a reviewer can read them
+          # without squinting at a full screen.
+          sips -c 240 900 window.png --out window-crop.png >/dev/null
           sips -Z 1800 window-crop.png --out window-crop.png >/dev/null
           ls -l window-crop.png
           echo "--- app log ---"
@@ -89,7 +90,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: window-screenshot
-          path: window.png
+          path: |
+            window.png
+            window-crop.png
           if-no-files-found: error
       - name: Commit it, so it can be read from a plain link
         run: |

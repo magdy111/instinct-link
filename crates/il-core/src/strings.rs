@@ -16,6 +16,14 @@ impl Strings {
     pub const ATTACH: &'static str = "أضف ملف";
     pub const SEND: &'static str = "ابعت";
     pub const ACCENT: &'static str = "غيّر لون الأكسنت";
+
+    // The network, said in words a person can act on: no status codes, no English.
+    pub const TRANSPORT_NO_TOKEN: &'static str = "مفيش توكن محفوظ لسه، فمش قادر أقرأ الريبو.";
+    pub const TRANSPORT_OFFLINE: &'static str = "مش قادر أوصل لجيت هاب دلوقتي. هحاول تاني بعد شوية.";
+    pub const TRANSPORT_FORBIDDEN: &'static str = "التوكن مش مسموح له بالريبو ده.";
+    pub const TRANSPORT_FAILED: &'static str = "حصلت مشكلة وأنا بكلّم جيت هاب. هستنى وأحاول تاني.";
+    pub const TRANSPORT_FILE_TOO_LARGE: &'static str = "أكبر من ٢٥ ميجا. قسّمه أو ارفعه على أجزاء:";
+    pub const TRANSPORT_FILE_MISSING: &'static str = "الملف مش موجود على الجهاز:";
 }
 
 #[cfg(test)]
@@ -36,6 +44,12 @@ mod tests {
             Strings::ATTACH,
             Strings::SEND,
             Strings::ACCENT,
+            Strings::TRANSPORT_NO_TOKEN,
+            Strings::TRANSPORT_OFFLINE,
+            Strings::TRANSPORT_FORBIDDEN,
+            Strings::TRANSPORT_FAILED,
+            Strings::TRANSPORT_FILE_TOO_LARGE,
+            Strings::TRANSPORT_FILE_MISSING,
         ] {
             assert!(line.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)), "{line}");
         }

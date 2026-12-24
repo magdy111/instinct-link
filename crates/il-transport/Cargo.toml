@@ -1,0 +1,18 @@
+[package]
+name = "il-transport"
+description = "The Link's one network seam: issues are conversations, comments are messages, files sit beside them. Nothing here knows about the window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+il-core = { path = "../il-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+# rustls with the `ring` backend: no cmake, no assembler toolchain, nothing to install on a runner.
+ureq = { version = "2.12", default-features = false, features = ["tls", "gzip", "json"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"

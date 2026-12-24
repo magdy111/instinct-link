@@ -5,6 +5,7 @@ members = [
     "crates/il-core",
     "crates/il-ui",
     "crates/il-app",
+    "crates/il-transport",
 ]
 
 [workspace.package]
